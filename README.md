@@ -21,7 +21,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v6
-      - uses: step-security/nothing-but-nix@v10
+      - uses: step-security/nothing-but-nix@v12
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@v22
       - name: Run Nix
@@ -93,7 +93,7 @@ The `/nix` volume automatically **grows during workflow execution** 🎩🪄
 Control the level of annihilation 💥 with the `hatchet-protocol` input:
 
 ```yaml
-- uses: step-security/nothing-but-nix@v10
+- uses: step-security/nothing-but-nix@v12
   with:
     hatchet-protocol: 'cleave'  # Options: holster, carve, cleave (default), rampage
 ```
@@ -171,7 +171,7 @@ Public x64 Linux and `macos-26` runners, November 2026. Holster removes nothing 
 | `macos-26` free space | 96-97GiB | 123GiB | 269GiB | 282GiB |
 | `xcode-27` (macOS 27 preview) free space | not tested | not tested | not tested | 140GiB |
 
-- Measured on public GitHub-hosted runners in November 2026, in [CI run 42232707314](https://github.com/wimpysworld/nothing-but-nix/actions/runs/42232707314) for Linux and [CI run 42250616191](https://github.com/wimpysworld/nothing-but-nix/actions/runs/42250616191) for macOS. The sizes change when GitHub updates the runner images.
+- Measured on public GitHub-hosted runners in November 2026. The sizes change when GitHub updates the runner images.
 - Private repositories get smaller runners, so expect less.
 - On Linux, `zstd:1` compression lets the store hold more than these raw sizes.
 - GitHub no longer guarantees a separate `/mnt` disk. On current images `/` and `/mnt` share one disk.
@@ -196,7 +196,7 @@ macOS has no Btrfs pool, so the action frees space on the Data volume and the Ni
 By default, the purging process executes silently in the background while your workflow continues. But if you want to watch the slaughter in real-time:
 
 ```yaml
-- uses: step-security/nothing-but-nix@v10
+- uses: step-security/nothing-but-nix@v12
   with:
     ️hatchet-protocol: 'cleave'
     witness-carnage: true  # Default: false
@@ -207,7 +207,7 @@ By default, the purging process executes silently in the background while your w
 Control how much space to spare from the Nix store land grab with custom safe haven sizes:
 
 ```yaml
-- uses: step-security/nothing-but-nix@v10
+- uses: step-security/nothing-but-nix@v12
   with:
     ️hatchet-protocol: 'cleave'
     root-safe-haven: '16384'  # Reserve 16GiB on the / filesystem (default: auto)
@@ -230,7 +230,7 @@ Raise `root-safe-haven` when the job writes a lot to `/`, for example a large Do
 The `/nix` volume uses Btrfs `zstd:1` compression by default. Pick another with the `btrfs-compression` input:
 
 ```yaml
-- uses: step-security/nothing-but-nix@v10
+- uses: step-security/nothing-but-nix@v12
   with:
     hatchet-protocol: 'cleave'
     btrfs-compression: 'zstd:3'  # Default: zstd:1
@@ -245,7 +245,7 @@ The `/nix` volume uses Btrfs `zstd:1` compression by default. Pick another with 
 | `zstd:6`           | 33%      | 93 MB/s           | Space matters far more than write speed                     |
 | `lzo`              | 46%      | 295 MB/s          | Never, `zstd:1` beats it on space and speed                 |
 
-The figures come from a 2.09 GB sample of Nix store paths, compressed on one CPU thread in 128 KiB blocks. In CI run 42232707314, `compsize` measured 48% to 60% disk use at `zstd:1` on x64 and 51% on arm64. That store held only the test packages (81MiB to 233MiB uncompressed), so a real store can differ.
+The figures come from a 2.09 GB sample of Nix store paths, compressed on one CPU thread in 128 KiB blocks. In testing, `compsize` measured 48% to 60% disk use at `zstd:1` on x64 and 51% on arm64. That store held only the test packages (81MiB to 233MiB uncompressed), so a real store can differ.
 
 - Accepted values: `none`, `lzo`, `zlib`, `zlib:1` to `zlib:9`, `zstd`, `zstd:1` to `zstd:15`, and `zstd:-1` to `zstd:-15`. Any other value fails the step.
 - Negative `zstd` levels need Linux 6.15 or later. Older kernels, such as the 6.8 kernel on `ubuntu-22.04`, silently use level 3 instead, so the action uses `zstd:1` and prints a warning.
@@ -256,7 +256,7 @@ The figures come from a 2.09 GB sample of Nix store paths, compressed on one CPU
 Some Nix installers or configurations expect the `/nix` directory to be writable by the current user. By default, `/nix` is owned by root. If you need user ownership (e.g., for certain Nix installer scripts that don't use `sudo` for all operations within `/nix`), you can enable the `nix-permission-edict`:
 
 ```yaml
-- uses: step-security/nothing-but-nix@v10
+- uses: step-security/nothing-but-nix@v12
   with:
     nix-permission-edict: true  # Default: false
 ```
@@ -299,7 +299,7 @@ The action reports the space it makes and how long the purge takes:
 In the background (`witness-carnage: false`), `/nix` keeps growing after the action finishes. The post step writes the final numbers to the job summary. On macOS the Nix installer creates `/nix` after the action, so the `/nix` outputs stay empty, and the job summary shows the free space of the Data volume before and after instead.
 
 ```yaml
-- uses: step-security/nothing-but-nix@v10
+- uses: step-security/nothing-but-nix@v12
   id: nothing-but-nix
   with:
     witness-carnage: true
@@ -323,7 +323,7 @@ If your build runs out of space despite using Nothing but Nix, it's likely becau
 **Solution:** Use `witness-carnage: true` to force synchronous purging. This ensures all space is reclaimed *before* your build starts:
 
 ```yaml
-- uses: step-security/nothing-but-nix@v10
+- uses: step-security/nothing-but-nix@v12
   
   with:
     hatchet-protocol: 'rampage'

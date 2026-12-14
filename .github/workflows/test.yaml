@@ -18,8 +18,13 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ ubuntu-22.04, ubuntu-24.04 ]
-        hatchet-protocol: [ holster, carve, cleave, rampage ]
+        os: ${{ github.actor == 'dependabot[bot]' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-22.04", "ubuntu-24.04", "ubuntu-26.04", "ubuntu-24.04-arm", "ubuntu-26.04-arm"]') }}
+        hatchet-protocol: ${{ github.actor == 'dependabot[bot]' && fromJSON('["holster"]') || fromJSON('["holster", "carve", "cleave", "rampage"]') }}
+        # Mount with a negative zstd level, which needs kernel 6.15 or later
+        include:
+          - os: ubuntu-26.04
+            hatchet-protocol: holster
+            btrfs-compression: 'zstd:-1'
       fail-fast: false
     permissions:
       contents: read
@@ -31,7 +36,7 @@ jobs:
           egress-policy: audit
 
       - name: Checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ./.github/actions/this
       - name: Purge
@@ -39,6 +44,24 @@ jobs:
         with:
           hatchet-protocol: ${{ matrix.hatchet-protocol }}
           witness-carnage: true
+          btrfs-compression: ${{ matrix.btrfs-compression || 'zstd:1' }}
+      - name: Check TMPDIR
+        run: bash ./.github/actions/this/.github/scripts/check-tmpdir.sh
+      - name: Check /nix volume
+        env:
+          HATCHET_PROTOCOL: ${{ matrix.hatchet-protocol }}
+        run: bash ./.github/actions/this/.github/scripts/check-nix-volume.sh "${HATCHET_PROTOCOL}"
+      - name: Check Btrfs compression
+        if: matrix.btrfs-compression
+        env:
+          BTRFS_COMPRESSION: ${{ matrix.btrfs-compression }}
+        run: |
+          mount_opts="$(findmnt --noheadings --output OPTIONS --mountpoint /nix)"
+          echo "Mount options of /nix: ${mount_opts}"
+          if ! tr ',' '\n' <<< "${mount_opts}" | grep -qxF "compress=${BTRFS_COMPRESSION}"; then
+            echo "::error::/nix is not mounted with compress=${BTRFS_COMPRESSION}"
+            exit 1
+          fi
       - uses: DeterminateSystems/determinate-nix-action@9adf02b41cfdac2632e1c16f0480ff5bf3b05dd6 # v3.21.1
       - name: Nix
         run: |
@@ -75,8 +98,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ ubuntu-22.04, ubuntu-24.04 ]
-        hatchet-protocol: [ holster, carve, cleave, rampage ]
+        os: ${{ github.actor == 'dependabot[bot]' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-22.04", "ubuntu-24.04", "ubuntu-26.04"]') }}
+        hatchet-protocol: ${{ github.actor == 'dependabot[bot]' && fromJSON('["holster"]') || fromJSON('["holster", "carve", "cleave", "rampage"]') }}
       fail-fast: false
     permissions:
       contents: read
@@ -88,7 +111,7 @@ jobs:
           egress-policy: audit
 
       - name: Checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ./.github/actions/this
       - name: Purge
@@ -97,6 +120,12 @@ jobs:
           hatchet-protocol: ${{ matrix.hatchet-protocol }}
           witness-carnage: true
           nix-permission-edict: true
+      - name: Check TMPDIR
+        run: bash ./.github/actions/this/.github/scripts/check-tmpdir.sh
+      - name: Check /nix volume
+        env:
+          HATCHET_PROTOCOL: ${{ matrix.hatchet-protocol }}
+        run: bash ./.github/actions/this/.github/scripts/check-nix-volume.sh "${HATCHET_PROTOCOL}"
       - uses: nixbuild/nix-quick-install-action@2c9db80fb984ceb1bcaa77cdda3fdf8cfba92035 # v34
       - name: Nix
         run: |
@@ -109,8 +138,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ ubuntu-22.04, ubuntu-24.04 ]
-        hatchet-protocol: [ holster, carve, cleave, rampage ]
+        os: ${{ github.actor == 'dependabot[bot]' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-22.04", "ubuntu-24.04", "ubuntu-26.04"]') }}
+        hatchet-protocol: ${{ github.actor == 'dependabot[bot]' && fromJSON('["holster"]') || fromJSON('["holster", "carve", "cleave", "rampage"]') }}
+        nix-permission-edict: ${{ github.actor == 'dependabot[bot]' && fromJSON('[true]') || fromJSON('[true, false]') }}
+        # The multi-user installer runs `chown -R root:nixbld /nix` (#57), so
+        # test it on arm64 too. One protocol is enough for that check.
+        include: ${{ github.actor == 'dependabot[bot]' && fromJSON('[]') || fromJSON('[{"os":"ubuntu-24.04-arm","hatchet-protocol":"holster","nix-permission-edict":true},{"os":"ubuntu-24.04-arm","hatchet-protocol":"holster","nix-permission-edict":false},{"os":"ubuntu-26.04-arm","hatchet-protocol":"holster","nix-permission-edict":true},{"os":"ubuntu-26.04-arm","hatchet-protocol":"holster","nix-permission-edict":false}]') }}
       fail-fast: false
     permissions:
       contents: read
@@ -122,7 +155,7 @@ jobs:
           egress-policy: audit
 
       - name: Checkout
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ./.github/actions/this
       - name: Purge
@@ -130,7 +163,13 @@ jobs:
         with:
           hatchet-protocol: ${{ matrix.hatchet-protocol }}
           witness-carnage: true
-          nix-permission-edict: true
+          nix-permission-edict: ${{ matrix.nix-permission-edict }}
+      - name: Check TMPDIR
+        run: bash ./.github/actions/this/.github/scripts/check-tmpdir.sh
+      - name: Check /nix volume
+        env:
+          HATCHET_PROTOCOL: ${{ matrix.hatchet-protocol }}
+        run: bash ./.github/actions/this/.github/scripts/check-nix-volume.sh "${HATCHET_PROTOCOL}"
       - uses: cachix/install-nix-action@8aa03977d8d733052d78f4e008a241fd1dbf36b3 # v31.10.6
       - name: Nix
         run: |
@@ -143,15 +182,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-24.04, ubuntu-26.04]
-        hatchet-protocol: [carve, cleave, rampage]
+        os: ${{ github.actor == 'dependabot[bot]' && fromJSON('["ubuntu-24.04"]') || fromJSON('["ubuntu-24.04", "ubuntu-26.04"]') }}
+        hatchet-protocol: ${{ github.actor == 'dependabot[bot]' && fromJSON('["carve"]') || fromJSON('["carve", "cleave", "rampage"]') }}
       fail-fast: false
     permissions:
       contents: read
       id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ./.github/actions/this
       - name: Purge
@@ -161,7 +200,7 @@ jobs:
           witness-carnage: false
       - name: Check TMPDIR
         run: bash ./.github/actions/this/.github/scripts/check-tmpdir.sh
-      - uses: DeterminateSystems/determinate-nix-action@main
+      - uses: DeterminateSystems/determinate-nix-action@9adf02b41cfdac2632e1c16f0480ff5bf3b05dd6 # v3.21.1
       - name: Nix
         run: |
           nix --version
@@ -199,7 +238,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ./.github/actions/this
       - name: Purge
@@ -225,6 +264,7 @@ jobs:
   # Apple silicon only. Few macOS runners run at once, so keep the matrix small.
   macos:
     name: ${{ matrix.installer }} (${{ matrix.hatchet-protocol }}) on ${{ matrix.os }}
+    if: github.actor != 'dependabot[bot]'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -253,7 +293,7 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ./.github/actions/this
       - name: Purge
@@ -267,11 +307,11 @@ jobs:
           HATCHET_PROTOCOL: ${{ matrix.hatchet-protocol }}
           ROOT_FREE_BYTES: ${{ steps.purge.outputs.root-free-bytes }}
         run: bash ./.github/actions/this/.github/scripts/check-macos.sh "${HATCHET_PROTOCOL}" "${ROOT_FREE_BYTES}"
-      - uses: DeterminateSystems/determinate-nix-action@main
+      - uses: DeterminateSystems/determinate-nix-action@9adf02b41cfdac2632e1c16f0480ff5bf3b05dd6 # v3.21.1
         if: matrix.installer == 'determinate-nix-action'
-      - uses: step-security/cachix-install-nix-action@v32
+      - uses: step-security/cachix-install-nix-action@604a52a402f29bf4ad9f5b5a96d5c0cd0c7c5cde # v32
         if: matrix.installer == 'cachix-nix-action'
-      - uses: step-security/nix-quick-install-action@v35
+      - uses: step-security/nix-quick-install-action@27d3a308792445b07fb866db6586ce92105f8de2 # v35
         if: matrix.installer == 'nix-quick-install'
       - name: Nix
         env:
@@ -282,6 +322,7 @@ jobs:
           nix build "${HELLO}"
   macos-background-purge:
     name: background purge (rampage) on macos-26
+    if: github.actor != 'dependabot[bot]'
     runs-on: macos-26
     timeout-minutes: 30
     permissions:
@@ -289,7 +330,7 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ./.github/actions/this
       - name: Purge
@@ -298,7 +339,7 @@ jobs:
         with:
           hatchet-protocol: rampage
           witness-carnage: false
-      - uses: DeterminateSystems/determinate-nix-action@main
+      - uses: DeterminateSystems/determinate-nix-action@9adf02b41cfdac2632e1c16f0480ff5bf3b05dd6 # v3.21.1
       - name: Nix
         run: |
           nix --version
@@ -333,6 +374,7 @@ jobs:
   # a preview, so it is not in the needs of sentinel and never blocks a merge.
   macos-preview:
     name: determinate-nix-action (rampage) on ${{ matrix.os }} preview
+    if: github.actor != 'dependabot[bot]'
     runs-on: ${{ matrix.os }}
     continue-on-error: true
     timeout-minutes: 30
@@ -345,7 +387,7 @@ jobs:
       id-token: write
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ./.github/actions/this
       - name: Purge
@@ -359,7 +401,7 @@ jobs:
           HATCHET_PROTOCOL: ${{ matrix.hatchet-protocol }}
           ROOT_FREE_BYTES: ${{ steps.purge.outputs.root-free-bytes }}
         run: bash ./.github/actions/this/.github/scripts/check-macos.sh "${HATCHET_PROTOCOL}" "${ROOT_FREE_BYTES}"
-      - uses: DeterminateSystems/determinate-nix-action@main
+      - uses: DeterminateSystems/determinate-nix-action@9adf02b41cfdac2632e1c16f0480ff5bf3b05dd6 # v3.21.1
       - name: Nix
         run: |
           nix --version
@@ -367,6 +409,7 @@ jobs:
           nix build "https://flakehub.com/f/NixOS/nixpkgs/*#hello"
   unsupported-os:
     name: unsupported runner on ${{ matrix.os }}
+    if: github.actor != 'dependabot[bot]'
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -377,7 +420,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: ./.github/actions/this
       - name: Purge
@@ -408,7 +451,7 @@ jobs:
       contents: read
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install actionlint
         env:
           ACTIONLINT_VERSION: '1.7.12'
@@ -445,7 +488,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "${NEEDS}"
-          if ! jq -e 'all(.[]; .result == "success")' <<< "${NEEDS}" > /dev/null; then
+          if ! jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "${NEEDS}" > /dev/null; then
             echo "::error::One or more test jobs did not succeed"
             exit 1
           fi

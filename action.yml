@@ -180,8 +180,9 @@ runs:
       shell: bash
       env:
         ROOT_SAFE_HAVEN: ${{ inputs.root-safe-haven }}
+        HATCHET_PROTOCOL: ${{ inputs.hatchet-protocol }}
       run: |
-        input_protocol="${{ inputs.hatchet-protocol }}"
+        input_protocol="${HATCHET_PROTOCOL}"
         # Convert to lowercase for case-insensitive comparison
         input_protocol="$(tr '[:upper:]' '[:lower:]' <<< "$input_protocol")"
 
@@ -244,44 +245,6 @@ runs:
           exit 1
         fi
 
-<<<<<<< 9dbc5a03eb981995897ee8746e3456292d774609
-        OS=$(uname -s)
-        if [[ "$OS" == "Linux" ]]; then
-          URL_OS="unknown-linux-gnu"
-        elif [[ "$OS" == "Darwin" ]]; then
-          URL_OS="apple-darwin"
-        else
-          echo "Unsupported OS: $OS"
-          exit 1
-        fi
-
-        DOWNLOAD_URL="https://github.com/SUPERCILEX/fuc/releases/download/3.0.1/${URL_ARCH}-${URL_OS}-rmz"
-
-        # Pinned sha256 of rmz 3.0.1 binaries (verify integrity before sudo install)
-        case "${URL_ARCH}-${URL_OS}" in
-          "x86_64-unknown-linux-gnu")  EXPECTED_SHA256="54f643c6ba170d613c65c48697000faf68d9c77611c10458ea5b1eac99799d25" ;;
-          "aarch64-unknown-linux-gnu") EXPECTED_SHA256="af6e636d4d25f3cbf14b0e50dc1f13ee032dc4ff6109604aefcb2151edc4ba39" ;;
-          *)
-            echo "❌ No known sha256 pin for ${URL_ARCH}-${URL_OS}; refusing to install rmz"
-            exit 1
-            ;;
-        esac
-
-        curl -fL -o rmz "$DOWNLOAD_URL"
-
-        ACTUAL_SHA256=$(sha256sum rmz | awk '{print $1}')
-        if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
-          echo "❌ rmz checksum mismatch — refusing to install"
-          echo "   Expected: $EXPECTED_SHA256"
-          echo "   Actual:   $ACTUAL_SHA256"
-          exit 1
-        fi
-
-        chmod +x rmz
-        sudo mv rmz /usr/bin/rmz
-        rmz --version
-    - name: The Volume
-=======
         {
           echo "level=${protocol_level}"
           echo "name=${protocol_name}"
@@ -289,20 +252,9 @@ runs:
         } >> "${GITHUB_OUTPUT}"
     - name: The Survey
       id: survey
->>>>>>> 39f32f05a4d62011f156602df3947a1a94f30437
       if: steps.environment-check.outputs.is_supported == 'true'
       shell: bash
-      env:
-        MNT_SAFE_HAVEN: ${{ inputs.mnt-safe-haven }}
       run: |
-<<<<<<< 9dbc5a03eb981995897ee8746e3456292d774609
-        case "$MNT_SAFE_HAVEN" in
-          ''|*[!0-9]*)
-            echo "❌ 'mnt-safe-haven' must be a non-negative integer (got: $MNT_SAFE_HAVEN)"
-            exit 1
-            ;;
-        esac
-=======
         # On macOS, every volume of the APFS container shares its free space,
         # and the Data volume holds what the purge deletes.
         if [[ "${RUNNER_OS}" == "macOS" ]]; then
@@ -367,7 +319,16 @@ runs:
       shell: bash
       env:
         BTRFS_COMPRESSION: ${{ inputs.btrfs-compression }}
+        MNT_SAFE_HAVEN: ${{ inputs.mnt-safe-haven }}
+        NIX_PERMISSION_EDICT: ${{ inputs.nix-permission-edict }}
       run: |
+        case "$MNT_SAFE_HAVEN" in
+          ''|*[!0-9]*)
+            echo "::error::'mnt-safe-haven' must be a non-negative integer (got: $MNT_SAFE_HAVEN)"
+            exit 1
+            ;;
+        esac
+
         # Check the compression before anything changes on disk
         compression="${BTRFS_COMPRESSION}"
         if [[ ! "${compression}" =~ ^(none|lzo|zlib|zlib:[1-9]|zstd|zstd:-?([1-9]|1[0-5]))$ ]]; then
@@ -385,7 +346,6 @@ runs:
           fi
         fi
         echo "Btrfs compression: ${compression}"
->>>>>>> 39f32f05a4d62011f156602df3947a1a94f30437
 
         free_space=$(df -m --output=avail /mnt | tail -n 1 | tr -d ' ')
         echo "Initial free space of /mnt: ${free_space}MB"
@@ -394,20 +354,16 @@ runs:
         mnt_fs_dev=$(df -P /mnt | awk 'NR==2 {print $1}')
         if [ "${root_fs_dev}" = "${mnt_fs_dev}" ]; then
           effective_safe_haven=${{ steps.set-hatchet-protocol.outputs.root-safe-haven }}
-          if [ "${{ inputs.mnt-safe-haven }}" -gt "${effective_safe_haven}" ]; then
-            effective_safe_haven=${{ inputs.mnt-safe-haven }}
+          if [ "${MNT_SAFE_HAVEN}" -gt "${effective_safe_haven}" ]; then
+            effective_safe_haven=${MNT_SAFE_HAVEN}
           fi
           echo "ℹ️  / and /mnt share filesystem ${root_fs_dev}; reserving ${effective_safe_haven}MB safe haven"
         else
-          effective_safe_haven=${{ inputs.mnt-safe-haven }}
+          effective_safe_haven=${MNT_SAFE_HAVEN}
         fi
 
         # Minimum usable space: safe haven + 1024MB for a useful initial volume
-<<<<<<< 9dbc5a03eb981995897ee8746e3456292d774609
-        min_required=$((MNT_SAFE_HAVEN + 1024))
-=======
         min_required=$((effective_safe_haven + 1024))
->>>>>>> 39f32f05a4d62011f156602df3947a1a94f30437
         if [ "${free_space}" -lt "${min_required}" ]; then
           echo "❌ Insufficient free space on /mnt to create initial volume."
           echo "   Available: ${free_space}MB, Required: at least ${min_required}MB"
@@ -431,14 +387,9 @@ runs:
         loop_dev=$(sudo losetup --find)
         loop_num=${loop_dev##*/loop}
 
-<<<<<<< 9dbc5a03eb981995897ee8746e3456292d774609
-        if sudo fallocate -l $((free_space - MNT_SAFE_HAVEN))M "/mnt/disk${loop_num}.img"; then
-          sudo losetup ${loop_dev} "/mnt/disk${loop_num}.img"
-=======
         if sudo fallocate -l $((free_space - effective_safe_haven))M "/mnt/disk${loop_num}.img"; then
           attach_image "${loop_dev}" "/mnt/disk${loop_num}.img"
           sudo losetup --list --output NAME,DIO,LOG-SEC "${loop_dev}"
->>>>>>> 39f32f05a4d62011f156602df3947a1a94f30437
         else
           echo "❌ Failed to allocate disk image on /mnt"
           exit 1
@@ -472,7 +423,7 @@ runs:
         # Create /nix/build for Nix's build-dir setting
         sudo mkdir -p /nix/build
 
-        if [[ "${{ inputs.nix-permission-edict }}" == "true" ]]; then
+        if [[ "${NIX_PERMISSION_EDICT}" == "true" ]]; then
           echo "Applying Nix Permission Edict: Granting user ownership of /nix"
           sudo chown -R "$(id --user)":"$(id --group)" /nix
         fi
@@ -512,28 +463,17 @@ runs:
       if: runner.os == 'Linux' && steps.environment-check.outputs.is_supported == 'true'
       shell: bash
       env:
-        ROOT_SAFE_HAVEN: ${{ inputs.root-safe-haven }}
-        PROTOCOL_LEVEL: ${{ steps.set-hatchet-protocol.outputs.level }}
+        MNT_SAFE_HAVEN: ${{ inputs.mnt-safe-haven }}
+        WITNESS_CARNAGE: ${{ inputs.witness-carnage }}
       run: |
-        case "$ROOT_SAFE_HAVEN" in
-          ''|*[!0-9]*)
-            echo "❌ 'root-safe-haven' must be a non-negative integer (got: $ROOT_SAFE_HAVEN)"
-            exit 1
-            ;;
-        esac
-
         cat > /tmp/expand_nix_volume.sh << 'EOF'
         #!/usr/bin/env bash
         set -e
 
-        protocol_level="${PROTOCOL_LEVEL}"
+        protocol_level="${{ steps.set-hatchet-protocol.outputs.level }}"
         expansion_dir="${HOME}/.expansion"
-<<<<<<< 9dbc5a03eb981995897ee8746e3456292d774609
-        root_safe_haven="${ROOT_SAFE_HAVEN}"
-=======
         root_safe_haven="${{ steps.set-hatchet-protocol.outputs.root-safe-haven }}"
-        mnt_safe_haven="${{ inputs.mnt-safe-haven }}"
->>>>>>> 39f32f05a4d62011f156602df3947a1a94f30437
+        mnt_safe_haven="${MNT_SAFE_HAVEN}"
 
         root_fs_dev=$(df -P / | awk 'NR==2 {print $1}')
         mnt_fs_dev=$(df -P /mnt | awk 'NR==2 {print $1}')
@@ -923,7 +863,7 @@ runs:
         }
 
         # Execute based on witness-carnage setting
-        if [ "${{ inputs.witness-carnage }}" == "true" ]; then
+        if [ "${WITNESS_CARNAGE}" == "true" ]; then
           echo "😮 Displaying the carnage in real-time. This will block until completion."
           timed_purge | tee "${HOME}/.expansion/expansion.log"
           purge_seconds=$(cat "${HOME}/.expansion/purge_seconds")
@@ -1147,14 +1087,8 @@ runs:
           echo "📈 Background purge started. The free space of the APFS container grows as the purge deletes."
         fi
     - name: The Post
-<<<<<<< 9dbc5a03eb981995897ee8746e3456292d774609
-      if: runner.os == 'Linux'
-      uses: step-security/post-run-action@46853a8f6756e5ee7e6d4a324fd81f3139f28302 # v3.0.2
-=======
       if: steps.environment-check.outputs.is_supported == 'true'
-      # v3
-      uses: srz-zumix/post-run-action@42756f7452b9439d0365b7e087b2c364f54209c6
->>>>>>> 39f32f05a4d62011f156602df3947a1a94f30437
+      uses: step-security/post-run-action@46853a8f6756e5ee7e6d4a324fd81f3139f28302 # v3.0.2
       with:
         shell: bash -e {0}
         post-run: |
